@@ -93,4 +93,3 @@ class FavoriteCharacter(db.Model):
             "user_id": self.user_id,
             "character_id": self.character_id,
         }
-

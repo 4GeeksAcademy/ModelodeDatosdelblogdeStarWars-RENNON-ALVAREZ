@@ -1,0 +1,127 @@
+from flask import Blueprint, jsonify, abort
+from models import db, User, Planet, Character, FavoritePlanet, FavoriteCharacter
+
+api_bp = Blueprint("api", __name__)
+
+
+def current_user():
+    u = User.query.first()
+    if not u:
+        abort(400, "No hay usuarios. Crea uno en /admin (Users -> Create).")
+    return u
+
+
+@api_bp.route("/people", methods=["GET"])
+def list_people():
+    items = Character.query.all()
+    return jsonify([p.serialize() for p in items]), 200
+
+
+@api_bp.route("/people/<int:people_id>", methods=["GET"])
+def get_person(people_id: int):
+    p = Character.query.get(people_id)
+    if not p:
+        abort(404, "People not found")
+    return jsonify(p.serialize()), 200
+
+
+
+@api_bp.route("/planets", methods=["GET"])
+def list_planets():
+    items = Planet.query.all()
+    return jsonify([pl.serialize() for pl in items]), 200
+
+
+
+@api_bp.route("/planets/<int:planet_id>", methods=["GET"])
+def get_planet(planet_id: int):
+    pl = Planet.query.get(planet_id)
+    if not pl:
+        abort(404, "Planet not found")
+    return jsonify(pl.serialize()), 200
+
+
+
+@api_bp.route("/users", methods=["GET"])
+def list_users():
+    items = User.query.all()
+    return jsonify([u.serialize() for u in items]), 200
+
+
+
+@api_bp.route("/users/favorites", methods=["GET"])
+def my_favorites():
+    u = current_user()
+    fav_planets = FavoritePlanet.query.filter_by(user_id=u.id).all()
+    fav_people = FavoriteCharacter.query.filter_by(user_id=u.id).all()
+
+    out = []
+    for fp in fav_planets:
+        out.append({
+            "id": fp.id,
+            "kind": "planet",
+            "item": fp.planet.serialize() if fp.planet else None
+        })
+    for fc in fav_people:
+        out.append({
+            "id": fc.id,
+            "kind": "people",
+            "item": fc.character.serialize() if fc.character else None
+        })
+    return jsonify(out), 200
+
+
+@api_bp.route("/favorite/planet/<int:planet_id>", methods=["POST"])
+def add_favorite_planet(planet_id: int):
+    u = current_user()
+    pl = Planet.query.get(planet_id)
+    if not pl:
+        abort(404, "Planet not found")
+
+    exists = FavoritePlanet.query.filter_by(user_id=u.id, planet_id=planet_id).first()
+    if exists:
+        abort(400, "Favorite planet already exists")
+
+    fav = FavoritePlanet(user_id=u.id, planet_id=planet_id)
+    db.session.add(fav)
+    db.session.commit()
+    return jsonify({"id": fav.id, "kind": "planet", "item": pl.serialize()}), 201
+
+
+@api_bp.route("/favorite/people/<int:people_id>", methods=["POST"])
+def add_fav_people(people_id: int):
+    u = current_user()
+    p = Character.query.get(people_id)
+    if not p:
+        abort(404, "People not found")
+
+    exists = FavoriteCharacter.query.filter_by(user_id=u.id, character_id=people_id).first()
+    if exists:
+        abort(400, "Favorite people already exists")
+
+    fav = FavoriteCharacter(user_id=u.id, character_id=people_id)
+    db.session.add(fav)
+    db.session.commit()
+    return jsonify({"id": fav.id, "kind": "people", "item": p.serialize()}), 201
+
+
+@api_bp.route("/favorite/planet/<int:planet_id>", methods=["DELETE"])
+def delete_fav_planet(planet_id: int):
+    u = current_user()
+    fav = FavoritePlanet.query.filter_by(user_id=u.id, planet_id=planet_id).first()
+    if not fav:
+        abort(404, "Favorite planet not found")
+    db.session.delete(fav)
+    db.session.commit()
+    return jsonify({"deleted": True}), 200
+
+
+@api_bp.route("/favorite/people/<int:people_id>", methods=["DELETE"])
+def delete_fav_people(people_id: int):
+    u = current_user()
+    fav = FavoriteCharacter.query.filter_by(user_id=u.id, character_id=people_id).first()
+    if not fav:
+        abort(404, "Favorite people not found")
+    db.session.delete(fav)
+    db.session.commit()
+    return jsonify({"deleted": True}), 200
